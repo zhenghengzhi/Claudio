@@ -1,0 +1,4 @@
+{
+  "weekday": { "morning": [], "afternoon": [], "evening": [] },
+  "weekend": { "morning": [], "afternoon": [], "evening": [] }
+}
