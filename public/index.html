@@ -1,5 +1,157 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
-<head><meta charset="UTF-8"><title>Claudio</title></head>
-<body><h1>Claudio</h1></body>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#1db954">
+  <link rel="manifest" href="/manifest.json">
+  <title>Claudio</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: #0f0f0f; color: #e0e0e0;
+      height: 100vh; display: flex; flex-direction: column;
+    }
+    .view { display: none; flex: 1; overflow-y: auto; padding: 20px; padding-bottom: 80px; }
+    .view.active { display: block; }
+
+    /* Player */
+    #player-view { text-align: center; padding-top: 40px; }
+    #album-art {
+      width: 220px; height: 220px; border-radius: 12px;
+      background: #1a1a1a; margin: 0 auto 16px;
+      display: flex; align-items: center; justify-content: center; font-size: 72px;
+    }
+    #song-name { font-size: 20px; font-weight: 700; margin-bottom: 4px; }
+    #song-reason { font-size: 13px; color: #888; margin-bottom: 16px; font-style: italic; }
+    #tts-text { font-size: 14px; color: #1db954; margin-bottom: 12px; min-height: 20px; }
+    .controls { display: flex; justify-content: center; gap: 20px; margin: 16px 0; }
+    .controls button { background: none; border: none; color: #e0e0e0; font-size: 24px; cursor: pointer; padding: 8px; }
+    .controls button:hover { color: #1db954; }
+    #progress { width: 200px; height: 3px; background: #333; border-radius: 3px; margin: 12px auto; }
+    #progress-bar { height: 3px; background: #1db954; border-radius: 3px; width: 0%; }
+    .quick-phrases { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin: 16px 0; }
+    .quick-phrases button {
+      background: #1a1a1a; border: 1px solid #333; color: #aaa;
+      padding: 8px 16px; border-radius: 20px; cursor: pointer; font-size: 13px;
+    }
+    .quick-phrases button:hover { border-color: #1db954; color: #fff; }
+    #chat-input { display: flex; gap: 8px; margin: 16px 0; }
+    #chat-input input {
+      flex: 1; background: #1a1a1a; border: 1px solid #333;
+      border-radius: 24px; padding: 12px 20px; color: #e0e0e0; font-size: 14px;
+    }
+    #chat-input button {
+      background: #1db954; border: none; color: #fff;
+      padding: 12px 24px; border-radius: 24px; cursor: pointer; font-weight: 600;
+    }
+    #chat-input button:active { background: #1aa34a; }
+
+    /* Profile */
+    .tag-cloud { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+    .tag { background: #1a1a1a; padding: 6px 14px; border-radius: 16px; font-size: 13px; }
+    .history-item {
+      padding: 10px 0; border-bottom: 1px solid #1a1a1a;
+      font-size: 13px; display: flex; justify-content: space-between;
+    }
+    .history-item .action { color: #888; font-size: 12px; }
+
+    /* Settings */
+    .settings-group { margin-bottom: 24px; }
+    .settings-group label { display: block; font-size: 13px; color: #888; margin-bottom: 6px; }
+    .settings-group input {
+      width: 100%; background: #1a1a1a; border: 1px solid #333;
+      border-radius: 8px; padding: 10px 14px; color: #e0e0e0; font-size: 14px;
+    }
+    .settings-group button {
+      background: #1db954; border: none; color: #fff;
+      padding: 10px 20px; border-radius: 8px; cursor: pointer; font-weight: 600; margin-top: 8px;
+    }
+    .settings-group button:active { background: #1aa34a; }
+
+    /* Tabs */
+    .tabs { display: flex; border-top: 1px solid #222; position: fixed; bottom: 0; left: 0; right: 0; background: #0f0f0f; }
+    .tabs button {
+      flex: 1; background: none; border: none; color: #666;
+      padding: 16px; font-size: 13px; cursor: pointer;
+    }
+    .tabs button.active { color: #1db954; }
+
+    #connection-status {
+      position: fixed; top: 8px; right: 12px; font-size: 11px; color: #555;
+    }
+    #import-status { margin-top: 8px; font-size: 12px; color: #888; }
+    #import-status img { margin-top: 8px; border-radius: 8px; }
+  </style>
+</head>
+<body>
+
+<div id="connection-status">● 未连接</div>
+
+<div id="player-view" class="view active">
+  <div id="album-art">🎵</div>
+  <div id="song-name"></div>
+  <div id="song-reason"></div>
+  <div id="progress"><div id="progress-bar"></div></div>
+  <div id="tts-text"></div>
+  <div class="controls">
+    <button onclick="sendSignal('skipped')">⏮</button>
+    <button id="play-btn" onclick="togglePlay()">▶</button>
+    <button onclick="sendSignal('skipped')">⏭</button>
+    <button onclick="sendLike()">❤️</button>
+  </div>
+  <div class="quick-phrases">
+    <button onclick="quickChat('来点轻松的')">来点轻松的</button>
+    <button onclick="quickChat('现在什么心情')">什么心情</button>
+    <button onclick="quickChat('换一首')">换一首</button>
+    <button onclick="quickChat('再来一首这种')">再来这种</button>
+  </div>
+  <div id="chat-input">
+    <input id="msg-input" placeholder="跟 DJ 说点什么..." onkeydown="if(event.key==='Enter')sendChat()">
+    <button onclick="sendChat()">发送</button>
+  </div>
+</div>
+
+<div id="profile-view" class="view">
+  <h3>品味画像</h3>
+  <div id="taste-tags" class="tag-cloud"></div>
+  <h3 style="margin-top:24px">最近播放</h3>
+  <div id="history-list"></div>
+</div>
+
+<div id="settings-view" class="view">
+  <h3>API 配置</h3>
+  <div class="settings-group">
+    <label>Anthropic API Key</label>
+    <input id="anthropic-key" type="password" placeholder="sk-ant-...">
+  </div>
+  <div class="settings-group">
+    <label>Fish Audio API Key</label>
+    <input id="fish-key" type="password" placeholder="...">
+  </div>
+  <div class="settings-group">
+    <label>网易云 API 地址</label>
+    <input id="ncm-base" value="http://localhost:3000">
+  </div>
+  <h3 style="margin-top:24px">定时开关</h3>
+  <div class="settings-group">
+    <label><input type="checkbox" checked> 09:00 早间电台</label>
+    <label><input type="checkbox" checked> 07:00 每日规划</label>
+  </div>
+  <h3 style="margin-top:24px">数据导入</h3>
+  <div class="settings-group">
+    <button onclick="startNCMImport()">从网易云导入数据</button>
+    <div id="import-status"></div>
+  </div>
+</div>
+
+<div class="tabs">
+  <button class="active" onclick="switchView('player')">Player</button>
+  <button onclick="switchView('profile')">Profile</button>
+  <button onclick="switchView('settings')">Settings</button>
+</div>
+
+<script src="/app.js"></script>
+</body>
 </html>

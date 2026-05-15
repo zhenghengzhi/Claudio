@@ -1,0 +1,11 @@
+{
+  "name": "Claudio - 个人 AI 电台",
+  "short_name": "Claudio",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0f0f0f",
+  "theme_color": "#1db954",
+  "description": "懂你品味的个人 AI 音乐 DJ",
+  "icons": [],
+  "lang": "zh-CN"
+}
