@@ -30,6 +30,42 @@ router.get('/plan/today', (req, res) => {
   res.json({ plan: null, schedule: [] });
 });
 
+// Shared background processing — avoids blocking the HTTP response
+async function processResult(result, broadcast) {
+  if (result.say) {
+    tts.synthesize(result.say).then(audioUrl => {
+      broadcast({ type: 'say', text: result.say, audioUrl });
+    }).catch(() => {});
+  }
+
+  if (result.play) {
+    ncm.searchSong(result.play).then(async song => {
+      if (!song) return;
+      const localUrl = await ncm.downloadAndCache(song);
+      if (localUrl) {
+        player.setNowPlaying(song, null);
+        broadcast({
+          type: 'play',
+          song: { name: song.name, artist: song.artist, url: localUrl },
+          reason: result.reason
+        });
+      }
+    }).catch(() => {});
+  }
+
+  if (result.sequence?.length) {
+    Promise.all(result.sequence.map(item => ncm.searchSong(item))).then(results => {
+      const queue = results.filter(Boolean);
+      if (queue.length) {
+        broadcast({
+          type: 'queue',
+          songs: queue.map(s => ({ name: s.name, artist: s.artist }))
+        });
+      }
+    }).catch(() => {});
+  }
+}
+
 // POST /api/chat — user types to DJ
 router.post('/chat', async (req, res) => {
   const { text } = req.body;
@@ -41,41 +77,10 @@ router.post('/chat', async (req, res) => {
     const prompt = await context.buildPrompt(text);
     const result = await claude.ask(prompt);
 
-    if (result.say) {
-      const audioUrl = await tts.synthesize(result.say);
-      broadcast({ type: 'say', text: result.say, audioUrl });
-    }
-
-    if (result.play) {
-      const song = await ncm.searchSong(result.play);
-      if (song) {
-        const localUrl = await ncm.downloadAndCache(song);
-        if (localUrl) {
-          player.setNowPlaying(song, null);
-          broadcast({
-            type: 'play',
-            song: { name: song.name, artist: song.artist, url: localUrl },
-            reason: result.reason
-          });
-        }
-      }
-    }
-
-    if (result.sequence?.length) {
-      const queue = [];
-      for (const item of result.sequence) {
-        const s = await ncm.searchSong(item);
-        if (s) queue.push(s);
-      }
-      if (queue.length) {
-        broadcast({
-          type: 'queue',
-          songs: queue.map(s => ({ name: s.name, artist: s.artist }))
-        });
-      }
-    }
-
+    // Return immediately — TTS and NCM run in background
     res.json(result);
+
+    processResult(result, broadcast);
   } catch (err) {
     console.error('Chat error:', err);
     res.status(500).json({ error: 'DJ 暂时掉线了...' });
@@ -214,27 +219,10 @@ router.post('/trigger', async (req, res) => {
     const prompt = await context.buildPrompt();
     const result = await claude.ask(prompt);
 
-    if (result.say) {
-      const audioUrl = await tts.synthesize(result.say);
-      broadcast({ type: 'say', text: result.say, audioUrl });
-    }
-
-    if (result.play) {
-      const song = await ncm.searchSong(result.play);
-      if (song) {
-        const localUrl = await ncm.downloadAndCache(song);
-        if (localUrl) {
-          player.setNowPlaying(song, null);
-          broadcast({
-            type: 'play',
-            song: { name: song.name, artist: song.artist, url: localUrl },
-            reason: result.reason
-          });
-        }
-      }
-    }
-
+    // Return immediately — TTS and NCM run in background
     res.json(result);
+
+    processResult(result, broadcast);
   } catch (err) {
     console.error('Trigger error:', err);
     res.status(500).json({ error: err.message });
